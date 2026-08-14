@@ -1,0 +1,10 @@
+{
+  "id": "book-manager",
+  "name": "Book Manager",
+  "version": "1.1.0",
+  "minAppVersion": "1.9.0",
+  "description": "管理書籍、閱讀紀錄、計時與事件驅動的 WebP 封面／書脊顏色快取。",
+  "author": "SuperVOID",
+  "authorUrl": "https://github.com/broodfish",
+  "isDesktopOnly": false
+}
