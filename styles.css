@@ -8,6 +8,8 @@
    ========================================================= */
 
 .bm-root {
+  container-type: inline-size;
+  container-name: book-manager-panel;
   padding: 14px 14px 20px;
   font-size: 15px;
 }
@@ -114,13 +116,7 @@
 .bm-timer-card {
   position: relative;
   margin-bottom: 6px;
-  /* Extra right padding reserves room for the stop button, which is
-     pinned to the card's vertical center below rather than laid out
-     in-flow — flexbox align-items kept looking off-center against the
-     title depending on theme/platform button defaults, so this sidesteps
-     that entirely: the button's position no longer depends on the title's
-     line height at all, it's centered on the whole card. */
-  padding: 10px 40px 10px 11px;
+  padding: 10px 11px;
   border: 1px solid var(--background-modifier-border);
   border-radius: 7px;
   background: var(--background-primary);
@@ -146,14 +142,17 @@
   white-space: nowrap;
 }
 
-.bm-timer-stop {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
+.bm-timer-actions {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
+  gap: 10px;
+}
+
+.bm-timer-control {
+  display: flex;
   justify-content: center;
+  align-items: center;
   box-sizing: border-box;
   width: 28px;
   height: 28px;
@@ -163,12 +162,16 @@
   color: var(--text-muted);
 }
 
-.bm-timer-stop:hover {
+.bm-timer-control:hover {
   background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.bm-timer-cancel:hover {
   color: var(--text-error, var(--text-normal));
 }
 
-.bm-timer-stop svg {
+.bm-timer-control svg {
   width: 16px;
   height: 16px;
 }
@@ -280,6 +283,68 @@
 .bm-book-actions button svg {
   width: 14px;
   height: 14px;
+}
+
+/* The manager usually lives in a resizable sidebar, so viewport media
+   queries do not describe the space this UI actually has. Container
+   queries keep each card usable when the pane itself becomes narrow. */
+@container book-manager-panel (max-width: 320px) {
+  .bm-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bm-actions .bm-btn {
+    justify-content: center;
+    min-width: 0;
+    padding-inline: 7px;
+  }
+
+  .bm-actions .bm-btn-primary {
+    grid-column: 1 / -1;
+  }
+
+  .bm-book-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .bm-book-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+    width: 100%;
+    gap: 5px;
+  }
+
+  .bm-timer-actions {
+    gap: 5px;
+  }
+
+  .bm-book-actions button {
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    padding-inline: 5px;
+  }
+}
+
+@container book-manager-panel (max-width: 230px) {
+  .bm-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bm-actions .bm-btn-primary {
+    grid-column: auto;
+  }
+
+  .bm-book-row {
+    padding-inline: 8px;
+  }
+
+  .bm-book-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .bm-appearance-preview {

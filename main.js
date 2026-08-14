@@ -633,9 +633,13 @@ async function optimizeCoverBytes(value, declaredMime = "") {
 /** Icon-only or icon+text button. */
 function iconButton(parent, iconId, { text, title, cls } = {}) {
   const btn = parent.createEl("button", { cls: cls || "" });
+  btn.type = "button";
   setIcon(btn, iconId);
   if (text) btn.createSpan({ text });
-  if (title) btn.setAttribute("title", title);
+  if (title) {
+    btn.setAttribute("title", title);
+    if (!text) btn.setAttribute("aria-label", title);
+  }
   return btn;
 }
 
@@ -703,6 +707,42 @@ class FileSuggestModal extends FuzzySuggestModal {
   }
   onChooseItem(file) {
     this.onChoose(file);
+  }
+}
+
+class CancelTimerModal extends Modal {
+  constructor(app, bookName, onConfirm) {
+    super(app);
+    this.bookName = bookName;
+    this.onConfirm = onConfirm;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl("h3", { text: "取消這次計時？" });
+    contentEl.createEl("p", {
+      text: `這會刪除《${this.bookName}》目前進行中的時間段，不會保留這次閱讀時數。`,
+    });
+
+    new Setting(contentEl)
+      .addButton((button) =>
+        button
+          .setButtonText("繼續計時")
+          .onClick(() => this.close()),
+      )
+      .addButton((button) =>
+        button
+          .setButtonText("取消並刪除")
+          .setWarning()
+          .onClick(() => {
+            this.close();
+            void this.onConfirm();
+          }),
+      );
+  }
+
+  onClose() {
+    this.contentEl.empty();
   }
 }
 
@@ -2014,6 +2054,7 @@ module.exports = class BookManagerPlugin extends Plugin {
     // once) still work concurrently.
     this._clippingUrls = new Set();
     this._creatingLogForBook = new Set();
+    this._cancellingTimeSlices = new Set();
     this._coverStatusEl = this.addStatusBarItem();
     this.coverCache = new CoverCacheService(this, this._coverStatusEl);
     this.addSettingTab(new BookManagerSettingTab(this.app, this));
@@ -2887,6 +2928,45 @@ module.exports = class BookManagerPlugin extends Plugin {
     window.dispatchEvent(new CustomEvent(TIMER_CHANGED_EVENT));
   }
 
+  requestCancelTimerForSlice(file) {
+    const bookFile = this.resolveLinkedFile(file, "書籍");
+    const bookName = bookFile ? bookFile.basename : file.basename;
+    new CancelTimerModal(this.app, bookName, () => this.cancelTimerForSlice(file)).open();
+  }
+
+  async cancelTimerForSlice(file) {
+    if (this._cancellingTimeSlices.has(file.path)) return;
+    this._cancellingTimeSlices.add(file.path);
+    try {
+      const current = this.app.vault.getAbstractFileByPath(file.path);
+      if (!(current instanceof TFile)) {
+        new Notice("這筆計時已不存在，可能已在其他裝置取消");
+        return;
+      }
+
+      // Re-read through processFrontMatter immediately before trashing so a
+      // timer stopped by another synced device is not deleted from a stale
+      // panel card. The callback is intentionally read-only.
+      let alreadyEnded = null;
+      await this.app.fileManager.processFrontMatter(current, (data) => {
+        if (data["結束時間"]) alreadyEnded = String(data["結束時間"]);
+      });
+      if (alreadyEnded !== null) {
+        new Notice(`這筆計時已在 ${alreadyEnded} 結束，沒有刪除`);
+        return;
+      }
+
+      await this.app.fileManager.trashFile(current);
+      new Notice("已取消計時並移至垃圾桶");
+      window.dispatchEvent(new CustomEvent(TIMER_CHANGED_EVENT));
+    } catch (error) {
+      console.error("book-manager: cancel timer failed", file.path, error);
+      new Notice(`取消計時失敗：${error?.message || error}`);
+    } finally {
+      this._cancellingTimeSlices.delete(file.path);
+    }
+  }
+
   updateStatusForLog(logFile) {
     const fm = this.app.metadataCache.getFileCache(logFile)?.frontmatter || {};
     const current = {
@@ -3080,10 +3160,15 @@ class BookManagerView extends ItemView {
           text: bookFile ? bookFile.basename : slice.basename,
           cls: "bm-timer-title",
         });
-        iconButton(top, "square", { title: "結束計時", cls: "bm-timer-stop" }).addEventListener(
+        const timerActions = top.createEl("div", { cls: "bm-timer-actions" });
+        iconButton(timerActions, "square", { title: "結束計時", cls: "bm-timer-control" }).addEventListener(
           "click",
           () => this.plugin.stopTimerForSlice(slice),
         );
+        iconButton(timerActions, "trash-2", {
+          title: "取消計時並刪除這筆時間段",
+          cls: "bm-timer-control bm-timer-cancel",
+        }).addEventListener("click", () => this.plugin.requestCancelTimerForSlice(slice));
 
         if (fm["開始時間"]) {
           card.createEl("div", {
