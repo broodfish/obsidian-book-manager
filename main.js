@@ -3446,6 +3446,17 @@ class BookshelfView extends ItemView {
     });
     const onResize = debounce(() => this.renderShelves(), 160);
     this.registerDomEvent(window, "resize", onResize);
+    if (typeof ResizeObserver !== "undefined") {
+      let observedWidth = 0;
+      const shelfResizeObserver = new ResizeObserver((entries) => {
+        const width = entries[0]?.contentRect?.width || this.shelvesEl?.clientWidth || 0;
+        if (width <= 0 || Math.abs(width - observedWidth) < 0.5) return;
+        observedWidth = width;
+        onResize();
+      });
+      shelfResizeObserver.observe(this.shelvesEl);
+      this.register(() => shelfResizeObserver.disconnect());
+    }
     this.registerDomEvent(window, BOOKSHELF_APPEARANCE.eventName, (event) => {
       this.applyAppearanceProfile(event?.detail?.profile);
     });
@@ -3707,6 +3718,13 @@ class BookshelfView extends ItemView {
   }
 
   renderShelves() {
+    // A restored/inactive leaf can render before Obsidian has laid out its
+    // pane. Packing against the old 220px fallback at that point creates
+    // short rows which later get stretched across the real pane by
+    // justify-content: space-between. Wait for a measurable container;
+    // ResizeObserver above will render as soon as it becomes visible.
+    const shelfWidth = this.shelvesEl.clientWidth;
+    if (shelfWidth <= 0) return;
     const filtered = this.books.filter((book) => this.matches(book));
     this.summaryEl.textContent =
       `${filtered.length} / ${this.books.length} 本${this.state.platform ? ` · ${this.state.platform}` : ""}${this.state.type ? ` · ${this.state.type}` : ""}`;
@@ -3718,7 +3736,7 @@ class BookshelfView extends ItemView {
       this.shelvesEl.appendChild(empty);
       return;
     }
-    const available = Math.max(220, Math.min(1000, this.shelvesEl.clientWidth) - (window.innerWidth <= 560 ? 14 : 28));
+    const available = Math.max(220, Math.min(1000, shelfWidth) - (window.innerWidth <= 560 ? 14 : 28));
     const packedRows = bsPackRows(filtered, available);
     packedRows.forEach((rowBooks, rowIndex) => {
       const line = document.createElement("div");
